@@ -1,5 +1,6 @@
+#ifdef ARDUINO_ARCH_SAMD
 #include "api/Common.h"
-
+#endif
 
 #include "rotaryEncodeSensor.h"
 #pragma

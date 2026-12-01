@@ -32,7 +32,9 @@ https://github.com/arduino/ArduinoCore-samd/blob/master/variants/nano_33_iot/var
 #include "WProgram.h"
 #endif
 
+#ifdef ARDUINO_ARCH_SAMD
 #include <avr/dtostrf.h>  // For some reason SAMD21 libraries does not include this
+#endif
 
 
 
