@@ -1,17 +1,24 @@
+#include "api/Common.h"
 
 
 #include "rotaryEncodeSensor.h"
-
+#pragma
 
 void rotaryEncodeSensor::begin() {
   if (encoderType == ONE_WIRE || encoderType == TWO_WIRE) {
-    pinMode(interruptPinA, INPUT_PULLUP);
+    pinMode(interruptPinA, INPUT);
     //  attachInterrupt(digitalPinToInterrupt(ENCODER_WHITE), doEncoderA, CHANGE);  // interrupt 0 is pin 2
   }
   if (encoderType == TWO_WIRE) {
-    pinMode(interruptPinB, INPUT_PULLUP);
+    pinMode(interruptPinB, INPUT);
     //  attachInterrupt(digitalPinToInterrupt(ENCODER_GREEN), doEncoderB, CHANGE);  // interrupt 0 is pin 2
   }
+
+#ifdef ARDUINO_ARCH_SAMD              // __SAMD21__ for more specific guard
+  NVIC_SetPriority(SysTick_IRQn, 2);  // Give SysTick a high priority
+  NVIC_SetPriority(EIC_IRQn, 3);      // Lower priority for external interrupt
+#pragma "Arduino SAMD Variation Implemented"
+#endif
 }
 
 
@@ -30,7 +37,7 @@ void rotaryEncodeSensor::analyseSignal() {
   }
 
   // this code snippit seems to be working well
-  if (micros() - currentSampleTime_uS >= timeout_uS) {     // Makes sure that the output properly reflects a stopped encoder
+  if (micros() - currentSampleTime_uS >= timeout_uS) {  // Makes sure that the output properly reflects a stopped encoder
     signal_duty = A_state;
     signal_Hz = 0;
   }
@@ -58,7 +65,7 @@ void rotaryEncodeSensor::printPosStats() {
   dtostrf(secondsElapsed(), 8, 3, timeString);  // Convert float to char string as sprintf() does not work with floats in arduino
   dtostrf(encoderDeg, 8, 2, degString);         // Convert float to char string as sprintf() does not work with floats in arduino
   dtostrf(encoderRad, 8, 2, radString);
-  sprintf(buffer, "%s -> %5i, %s deg, %s rad.", timeString, encoderPos, degString, radString);  // Do it this way to keep coloumns of data in line.
+  sprintf(buffer, "time: %s -> encode: %5i, %s deg, %s rad", timeString, encoderPos, degString, radString);  // Do it this way to keep coloumns of data in line.
   Serial.println(buffer);
 }
 
@@ -127,13 +134,35 @@ void rotaryEncodeSensor::encoderWrap(void) {
   }
 }
 
+/*
+#ifdef __SAMD21__ || ARDUINO_ARCH_SAMD
+__disable_irq(); // ARM Cortex-M0+ specific method
+#endif
+__enable_irq(); // ARM Cortex-M0+ specific method
+*/
+
 void rotaryEncodeSensor::_isr_A() {
+  noInterrupts();
   A_state = digitalRead(interruptPinA);
   previousSampleTime_uS = currentSampleTime_uS;
   currentSampleTime_uS = micros();
   encoderLastPos = encoderPos;
   // could below be done outside of ISR?
-  encoderPos += (A_state == B_state) ? +1 : -1;
+  encoderPos += (A_state != B_state) ? +1 : -1;
   rotaryEncodeSensor::encoderWrap();
   ISR_triggered = true;
+  interrupts();
+}
+
+void rotaryEncodeSensor::_isr_B() {
+  noInterrupts();
+  B_state = digitalRead(interruptPinB);
+  // previousSampleTime_uS = currentSampleTime_uS;   // dont need to sample time on isr_B
+  // currentSampleTime_uS = micros();
+  encoderLastPos = encoderPos;
+  // could below be done outside of ISR?
+  encoderPos += (A_state == B_state) ? +1 : -1;
+  rotaryEncodeSensor::encoderWrap();
+  // ISR_triggered = true;    // dont think this is needed for signal analysis here, just on isrA
+  interrupts();
 }
